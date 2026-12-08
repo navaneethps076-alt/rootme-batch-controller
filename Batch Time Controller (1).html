@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Batch Time Controller</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a1006;--surface:#121b0c;--ink:#e8f3e0;--mute:#9bb08c;--line:#25361b;--col:#2e780f;--green:#2e780f;--green-text:#86d95f;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(circle at 50% 0%,#1f4310 0%,var(--bg) 65%) fixed;color:var(--ink);font-family:"Bricolage Grotesque",system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:20px}
+.wrap{width:100%;max-width:640px;display:flex;flex-direction:column;gap:16px}
+.card{width:100%;background:var(--surface);border:1px solid var(--green);border-top:10px solid var(--green);border-radius:18px;padding:32px 28px;text-align:center;box-shadow:0 0 40px rgba(46,120,15,.35)}
+.clock{color:var(--mute);font-variant-numeric:tabular-nums}
+.badge{display:inline-block;margin-top:18px;padding:3px 14px;border-radius:99px;font-weight:600;font-size:14px;background:var(--col);color:#fff}
+h1{margin:10px 0 0;font-size:clamp(40px,10vw,72px);font-weight:800;letter-spacing:-.02em}
+.range{font-size:clamp(18px,4vw,24px);font-weight:600;margin:4px 0 24px}
+.lbl{color:var(--mute);font-size:15px}
+.left{color:var(--green-text);font-size:clamp(40px,11vw,76px);font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.1;margin:2px 0 20px}
+.bar{height:12px;background:var(--line);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--green);transition:width .5s}
+.pct{margin-top:8px;color:var(--mute);font-size:14px}
+.next{display:none;background:var(--green);border:0;border-radius:14px;padding:18px 22px;text-align:center;color:#fff}
+.next .lbl{color:#d6efc8}
+.next strong{display:block;font-size:clamp(20px,5vw,28px);margin-top:4px;color:#fff}
+.tools{margin-top:22px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.tools button{font:inherit;font-weight:600;padding:9px 16px;border-radius:8px;border:1px solid var(--green);background:transparent;color:var(--ink);cursor:pointer}
+.tools button.on{background:var(--green);color:#fff}
+.tools button:focus-visible{outline:3px solid var(--green-text);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<main class="card" id="card" aria-live="polite">
+  <div class="clock" id="clk"></div>
+  <span class="badge" id="badge">Checking…</span>
+  <h1 id="name">Batch</h1>
+  <div class="range" id="range"></div>
+  <div class="lbl" id="lbl">Time remaining</div>
+  <div class="left" id="left">--</div>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="pct" id="pct"></div>
+  <div class="tools"><button id="snd" type="button">Turn on end-of-batch tune</button><button id="test" type="button">Test tune</button></div>
+</main>
+<aside class="next" id="next"><div class="lbl">Next batch</div><strong id="nextT"></strong></aside>
+</div>
+<script>
+var B=[
+ {n:"Batch A",s:9,e:12,label:"9:00 AM – 12:00 PM",col:"#2e780f"},
+ {n:"Batch B",s:12,e:15,label:"12:00 PM – 3:00 PM",col:"#2e780f"},
+ {n:"Batch C",s:15,e:18,label:"3:00 PM – 6:00 PM",col:"#2e780f"}
+];
+function $(i){return document.getElementById(i)}
+function pad(n){return String(n).padStart(2,"0")}
+function fmt(sec){var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return pad(h)+":"+pad(m)+":"+pad(s)}
+var ctx=null,soundOn=false,prev=null;
+function getCtx(){
+  if(!ctx){var AC=window.AudioContext||window.webkitAudioContext;if(AC)ctx=new AC()}
+  if(ctx&&ctx.state==="suspended")ctx.resume();
+  return ctx;
+}
+function playTune(){
+  if(!getCtx())return;
+  var notes=[659.25,523.25];
+  var t=ctx.currentTime+0.05;
+  notes.forEach(function(f,i){
+    var o=ctx.createOscillator(),g=ctx.createGain(),st=t+i*0.5;
+    o.type="sine";o.frequency.value=f;
+    g.gain.setValueAtTime(0.0001,st);
+    g.gain.linearRampToValueAtTime(0.1,st+0.05);
+    g.gain.exponentialRampToValueAtTime(0.001,st+1.3);
+    o.connect(g);g.connect(ctx.destination);
+    o.start(st);o.stop(st+1.4);
+  });
+}
+$("snd").onclick=function(){
+  soundOn=!soundOn;
+  if(soundOn)getCtx();
+  this.textContent=soundOn?"End-of-batch tune: ON":"Turn on end-of-batch tune";
+  this.className=soundOn?"on":"";
+};
+$("test").onclick=playTune;
+function tick(){
+  var d=new Date(),secs=d.getHours()*3600+d.getMinutes()*60+d.getSeconds(),h=secs/3600,cur=-1;
+  $("clk").textContent=d.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+  for(var i=0;i<B.length;i++){if(h>=B[i].s&&h<B[i].e)cur=i}
+  if(prev!==null&&prev>=0&&cur!==prev&&soundOn)playTune();
+  prev=cur;
+  var root=document.documentElement;
+  if(cur>=0){
+    var b=B[cur],pct=(secs-b.s*3600)/((b.e-b.s)*3600)*100;
+    root.style.setProperty("--col",b.col);
+    $("badge").textContent="Running now";
+    $("name").textContent=b.n;$("range").textContent=b.label;
+    $("lbl").textContent="Time remaining";
+    $("left").textContent=fmt(b.e*3600-secs);
+    $("bar").style.width=pct+"%";
+    $("pct").textContent=Math.floor(pct)+"% of the batch is done";
+    $("next").style.display="none";
+  }else{
+    var before=h<9;
+    root.style.setProperty("--col","#3b4a31");
+    $("badge").textContent="No batch running";
+    $("name").textContent=before?"Batch A starts soon":"Done for today";
+    $("range").textContent="No batch is running right now";
+    $("nextT").textContent=before?"Batch A starts today at 9:00 AM":"Batch A starts tomorrow at 9:00 AM";
+    $("next").style.display="block";
+    $("lbl").textContent=before?"Starts in":"Next batch in";
+    $("left").textContent=fmt(before?9*3600-secs:86400-secs+9*3600);
+    $("bar").style.width="0%";$("pct").textContent="";
+  }
+}
+tick();setInterval(tick,1000);
+</script>
+</body>
+</html>
